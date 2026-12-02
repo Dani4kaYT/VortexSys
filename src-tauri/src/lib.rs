@@ -1,12 +1,13 @@
-﻿use jwalk::WalkDir;
+use jwalk::WalkDir;
 use ntfs_reader::{Mft, Volume};
 use serde::Serialize;
 use std::collections::HashMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::Instant;
-use sysinfo::{Disks, Pid, ProcessRefreshKind, RefreshKind, System};
+use sysinfo::{Disks, Networks, Pid, ProcessRefreshKind, RefreshKind, System};
 use tauri::State;
 
 struct CachedScan {
@@ -22,6 +23,7 @@ struct CachedScan {
 
 struct AppState {
     sys: Mutex<System>,
+    networks: Mutex<Networks>,
     mft_cache: Mutex<Option<CachedScan>>,
 }
 
@@ -50,6 +52,11 @@ pub struct SystemStats {
     cpu_cores: Vec<f32>,
     total_memory_gb: f64,
     used_memory_gb: f64,
+    net_rx_kbps: f64,
+    net_tx_kbps: f64,
+    uptime_sec: u64,
+    host_name: String,
+    os_version: String,
     processes: Vec<ProcessInfo>,
     disks: Vec<DiskInfo>,
 }
@@ -73,6 +80,26 @@ pub struct ScanResult {
     duration_ms: u128,
     children: Vec<FileNode>,
     top_files: Vec<FileNode>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct StartupItem {
+    id: String,
+    name: String,
+    command: String,
+    source: String,
+    reg_key: String,
+    status_type: String, // "clean" | "suspicious" | "broken"
+}
+
+#[derive(Serialize, Clone)]
+pub struct JunkCategory {
+    id: String,
+    name_ru: String,
+    name_en: String,
+    path: String,
+    size_bytes: u64,
+    files_count: u64,
 }
 
 fn normalize_path(p: &str) -> String {
@@ -420,6 +447,15 @@ fn get_system_stats(state: State<AppState>) -> SystemStats {
             .with_exe(sysinfo::UpdateKind::OnlyIfNotSet),
     );
 
+    let mut nets = state.networks.lock().unwrap();
+    nets.refresh(true);
+    let mut rx_bytes: u64 = 0;
+    let mut tx_bytes: u64 = 0;
+    for (_name, data) in nets.iter() {
+        rx_bytes += data.received();
+        tx_bytes += data.transmitted();
+    }
+
     let cpu_cores: Vec<f32> = sys.cpus().iter().map(|c| c.cpu_usage()).collect();
 
     let mut processes: Vec<ProcessInfo> = sys
@@ -457,6 +493,11 @@ fn get_system_stats(state: State<AppState>) -> SystemStats {
         cpu_cores,
         total_memory_gb: sys.total_memory() as f64 / 1024.0 / 1024.0 / 1024.0,
         used_memory_gb: sys.used_memory() as f64 / 1024.0 / 1024.0 / 1024.0,
+        net_rx_kbps: (rx_bytes as f64 / 1024.0) / 1.2,
+        net_tx_kbps: (tx_bytes as f64 / 1024.0) / 1.2,
+        uptime_sec: System::uptime(),
+        host_name: System::host_name().unwrap_or_else(|| "Windows-PC".to_string()),
+        os_version: System::long_os_version().unwrap_or_else(|| "Windows 10/11".to_string()),
         processes,
         disks,
     }
@@ -483,6 +524,347 @@ fn open_in_explorer(path: String) {
     }
 }
 
+#[tauri::command]
+fn delete_disk_item(path: String, state: State<AppState>) -> Result<bool, String> {
+    let lower = path.to_lowercase();
+    let protected = [
+        "c:\\windows",
+        "c:\\program files",
+        "c:\\program files (x86)",
+        "c:\\users",
+        "c:\\programdata",
+        "c:\\system volume information",
+    ];
+    if path.len() <= 3 || protected.iter().any(|p| lower == *p || lower.starts_with("c:\\windows\\")) {
+        return Err("РЎРёСЃС‚РµРјРЅР°СЏ РґРёСЂРµРєС‚РѕСЂРёСЏ Р·Р°С‰РёС‰РµРЅР° РѕС‚ СѓРґР°Р»РµРЅРёСЏ".to_string());
+    }
+
+    let p = Path::new(&path);
+    if !p.exists() {
+        return Err("Р¤Р°Р№Р» РёР»Рё РїР°РїРєР° РЅРµ РЅР°Р№РґРµРЅС‹".to_string());
+    }
+
+    if p.is_dir() {
+        fs::remove_dir_all(p).map_err(|e| format!("РќРµ СѓРґР°Р»РѕСЃСЊ СѓРґР°Р»РёС‚СЊ РїР°РїРєСѓ: {}", e))?;
+    } else {
+        fs::remove_file(p).map_err(|e| format!("РќРµ СѓРґР°Р»РѕСЃСЊ СѓРґР°Р»РёС‚СЊ С„Р°Р№Р»: {}", e))?;
+    }
+
+    let mut cache_guard = state.mft_cache.lock().unwrap();
+    if let Some(cache) = cache_guard.as_mut() {
+        let norm_del = normalize_path(&path);
+        for list in cache.children_map.values_mut() {
+            list.retain(|item| normalize_path(&item.path) != norm_del);
+        }
+        cache.top_files.retain(|item| normalize_path(&item.path) != norm_del);
+    }
+
+    Ok(true)
+}
+
+fn extract_exe_path(cmd: &str) -> String {
+    let trimmed = cmd.trim();
+    if let Some(rest) = trimmed.strip_prefix('"') {
+        if let Some((path, _)) = rest.split_once('"') {
+            return path.to_string();
+        }
+    }
+    if let Some(idx) = trimmed.to_lowercase().find(".exe") {
+        return trimmed[..idx + 4].to_string();
+    }
+    trimmed.to_string()
+}
+
+fn evaluate_startup_status(cmd: &str) -> String {
+    let l = cmd.to_lowercase();
+    let trusted = [
+        "spotify",
+        "discord",
+        "telegram",
+        "steam",
+        "yandex",
+        "opera",
+        "brave",
+        "code.exe",
+        "onedrive",
+        "nvidia",
+        "amd",
+        "realtek",
+        "securityhealth",
+    ];
+    let is_trusted = trusted.iter().any(|t| l.contains(t));
+
+    let exe_str = extract_exe_path(cmd);
+    if !exe_str.is_empty() && exe_str.contains(":\\") && !Path::new(&exe_str).exists() {
+        return "broken".to_string();
+    }
+
+    if !is_trusted
+        && (l.contains("\\temp\\")
+            || l.contains("\\users\\public\\")
+            || l.contains(".vbs")
+            || l.contains(".bat")
+            || l.contains(".ps1")
+            || l.contains("powershell")
+            || l.contains("cmd.exe /c"))
+    {
+        return "suspicious".to_string();
+    }
+
+    "clean".to_string()
+}
+
+#[tauri::command]
+fn get_startup_items() -> Vec<StartupItem> {
+    let mut items = Vec::new();
+    let reg_paths = [
+        (r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "Registry (User)"),
+        (r"HKLM\Software\Microsoft\Windows\CurrentVersion\Run", "Registry (System)"),
+    ];
+
+    for (reg_key, source_label) in reg_paths {
+        if let Ok(out) = Command::new("reg").args(["query", reg_key]).output() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with("HKEY_") {
+                    continue;
+                }
+                if let Some((name_part, rest)) = trimmed.split_once("REG_SZ") {
+                    let name = name_part.trim().to_string();
+                    let cmd = rest.trim().to_string();
+                    items.push(StartupItem {
+                        id: format!("{}::{}", reg_key, name),
+                        name,
+                        status_type: evaluate_startup_status(&cmd),
+                        command: cmd,
+                        source: source_label.to_string(),
+                        reg_key: reg_key.to_string(),
+                    });
+                } else if let Some((name_part, rest)) = trimmed.split_once("REG_EXPAND_SZ") {
+                    let name = name_part.trim().to_string();
+                    let cmd = rest.trim().to_string();
+                    items.push(StartupItem {
+                        id: format!("{}::{}", reg_key, name),
+                        name,
+                        status_type: evaluate_startup_status(&cmd),
+                        command: cmd,
+                        source: source_label.to_string(),
+                        reg_key: reg_key.to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let startup_dir = PathBuf::from(appdata)
+            .join("Microsoft")
+            .join("Windows")
+            .join("Start Menu")
+            .join("Programs")
+            .join("Startup");
+        if let Ok(entries) = fs::read_dir(&startup_dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                let fname = entry.file_name().to_string_lossy().to_string();
+                if fname.eq_ignore_ascii_case("desktop.ini") {
+                    continue;
+                }
+                let cmd = p.to_string_lossy().to_string();
+                items.push(StartupItem {
+                    id: format!("FILE::{}", cmd),
+                    name: fname,
+                    status_type: evaluate_startup_status(&cmd),
+                    command: cmd,
+                    source: "Startup Folder".to_string(),
+                    reg_key: "FILE".to_string(),
+                });
+            }
+        }
+    }
+
+    items
+}
+
+#[tauri::command]
+fn remove_startup_item(reg_key: String, name: String, command: String) -> Result<bool, String> {
+    if reg_key == "FILE" {
+        fs::remove_file(&command).map_err(|e| format!("РћС€РёР±РєР° СѓРґР°Р»РµРЅРёСЏ С„Р°Р№Р»Р°: {}", e))?;
+        return Ok(true);
+    }
+
+    let status = Command::new("reg")
+        .args(["delete", &reg_key, "/v", &name, "/f"])
+        .status()
+        .map_err(|e| format!("РћС€РёР±РєР° РІС‹Р·РѕРІР° reg.exe: {}", e))?;
+
+    if status.success() {
+        Ok(true)
+    } else {
+        Err("РќРµ СѓРґР°Р»РѕСЃСЊ СѓРґР°Р»РёС‚СЊ Р·Р°РїРёСЃСЊ РёР· СЂРµРµСЃС‚СЂР° (РЅСѓР¶РЅС‹ РїСЂР°РІР° Р°РґРјРёРЅРёСЃС‚СЂР°С‚РѕСЂР°)".to_string())
+    }
+}
+
+fn measure_dir(path: &Path) -> (u64, u64) {
+    if !path.exists() {
+        return (0, 0);
+    }
+    let mut sz = 0u64;
+    let mut cnt = 0u64;
+    for entry in WalkDir::new(path).into_iter().flatten() {
+        if entry.file_type().is_file() {
+            sz += entry.metadata().map(|m| m.len()).unwrap_or(0);
+            cnt += 1;
+        }
+    }
+    (sz, cnt)
+}
+
+#[tauri::command]
+async fn scan_junk() -> Vec<JunkCategory> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut categories = Vec::new();
+
+        if let Ok(temp_env) = std::env::var("TEMP") {
+            let p = PathBuf::from(&temp_env);
+            let (sz, cnt) = measure_dir(&p);
+            categories.push(JunkCategory {
+                id: "user_temp".to_string(),
+                name_ru: "Р’СЂРµРјРµРЅРЅС‹Рµ С„Р°Р№Р»С‹ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ (%TEMP%)".to_string(),
+                name_en: "User Temporary Files (%TEMP%)".to_string(),
+                path: temp_env,
+                size_bytes: sz,
+                files_count: cnt,
+            });
+        }
+
+        let win_temp = PathBuf::from(r"C:\Windows\Temp");
+        let (sz_wt, cnt_wt) = measure_dir(&win_temp);
+        categories.push(JunkCategory {
+            id: "win_temp".to_string(),
+            name_ru: "РЎРёСЃС‚РµРјРЅС‹Рµ РІСЂРµРјРµРЅРЅС‹Рµ С„Р°Р№Р»С‹ (Windows\\Temp)".to_string(),
+            name_en: "System Temporary Files (Windows\\Temp)".to_string(),
+            path: r"C:\Windows\Temp".to_string(),
+            size_bytes: sz_wt,
+            files_count: cnt_wt,
+        });
+
+        let wu_cache = PathBuf::from(r"C:\Windows\SoftwareDistribution\Download");
+        let (sz_wu, cnt_wu) = measure_dir(&wu_cache);
+        categories.push(JunkCategory {
+            id: "wu_cache".to_string(),
+            name_ru: "РљСЌС€ Р¦РµРЅС‚СЂР° РѕР±РЅРѕРІР»РµРЅРёР№ Windows".to_string(),
+            name_en: "Windows Update Download Cache".to_string(),
+            path: r"C:\Windows\SoftwareDistribution\Download".to_string(),
+            size_bytes: sz_wu,
+            files_count: cnt_wu,
+        });
+
+        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+            let crash_dir = PathBuf::from(&local_app).join("CrashDumps");
+            let (sz_cd, cnt_cd) = measure_dir(&crash_dir);
+            categories.push(JunkCategory {
+                id: "crash_dumps".to_string(),
+                name_ru: "Р”Р°РјРїС‹ СЃР±РѕРµРІ РїСЂРёР»РѕР¶РµРЅРёР№ (CrashDumps)".to_string(),
+                name_en: "Application Crash Dumps".to_string(),
+                path: crash_dir.to_string_lossy().to_string(),
+                size_bytes: sz_cd,
+                files_count: cnt_cd,
+            });
+        }
+
+        categories
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn clean_junk_category(path: String) -> u64 {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = PathBuf::from(&path);
+        if !root.exists() {
+            return 0;
+        }
+        let mut freed = 0u64;
+        if let Ok(entries) = fs::read_dir(&root) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    let (sz, _) = measure_dir(&p);
+                    if fs::remove_dir_all(&p).is_ok() {
+                        freed += sz;
+                    }
+                } else if p.is_file() {
+                    let sz = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    if fs::remove_file(&p).is_ok() {
+                        freed += sz;
+                    }
+                }
+            }
+        }
+        freed
+    })
+    .await
+    .unwrap_or(0)
+}
+
+#[tauri::command]
+fn run_quick_tool(tool_id: String) -> Result<String, String> {
+    match tool_id.as_str() {
+        "flush_dns" => {
+            let out = Command::new("ipconfig")
+                .arg("/flushdns")
+                .output()
+                .map_err(|e| format!("Ошибка: {}", e))?;
+            if out.status.success() {
+                Ok("DNS-кэш успешно сброшен (ipconfig /flushdns)!".to_string())
+            } else {
+                Err("Не удалось сбросить DNS-кэш".to_string())
+            }
+        }
+        "restart_explorer" => {
+            let _ = Command::new("taskkill")
+                .args(["/F", "/IM", "explorer.exe"])
+                .status();
+            Command::new("cmd")
+                .args(["/C", "start", "", "explorer.exe"])
+                .spawn()
+                .map_err(|e| format!("Ошибка запуска Explorer: {}", e))?;
+            Ok("Проводник Windows перезапущен!".to_string())
+        }
+        "regedit" => {
+            Command::new("powershell")
+                .args(["-NoProfile", "-Command", "Start-Process regedit.exe -Verb RunAs"])
+                .spawn()
+                .map_err(|e| format!("Ошибка: {}", e))?;
+            Ok("Запущен Редактор реестра (regedit.exe)".to_string())
+        }
+        "services" => {
+            Command::new("cmd")
+                .args(["/C", "start", "", "services.msc"])
+                .spawn()
+                .map_err(|e| format!("Ошибка: {}", e))?;
+            Ok("Открыты Службы Windows (services.msc)".to_string())
+        }
+        "taskschd" => {
+            Command::new("cmd")
+                .args(["/C", "start", "", "taskschd.msc"])
+                .spawn()
+                .map_err(|e| format!("Ошибка: {}", e))?;
+            Ok("Открыт Планировщик заданий (taskschd.msc)".to_string())
+        }
+        "msinfo" => {
+            Command::new("cmd")
+                .args(["/C", "start", "", "msinfo32.exe"])
+                .spawn()
+                .map_err(|e| format!("Ошибка: {}", e))?;
+            Ok("Открыты Сведения о системе (msinfo32)".to_string())
+        }
+        _ => Err(format!("Неизвестная команда: {}", tool_id)),
+    }
+}
 #[tauri::command]
 async fn scan_directory(
     target_path: String,
@@ -581,21 +963,26 @@ pub fn run() {
             .with_cpu(sysinfo::CpuRefreshKind::everything())
             .with_memory(sysinfo::MemoryRefreshKind::everything()),
     );
+    let networks = Networks::new_with_refreshed_list();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             sys: Mutex::new(sys),
+            networks: Mutex::new(networks),
             mft_cache: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             get_system_stats,
             kill_process,
             open_in_explorer,
-            scan_directory
+            scan_directory,
+            delete_disk_item,
+            get_startup_items,
+            remove_startup_item,
+            scan_junk,
+            clean_junk_category,
+            run_quick_tool
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
-}
-
-
