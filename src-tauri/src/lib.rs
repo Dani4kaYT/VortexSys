@@ -781,6 +781,46 @@ async fn scan_junk() -> Vec<JunkCategory> {
 }
 
 #[tauri::command]
+async fn preview_junk_category(path: String) -> Vec<FileNode> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = PathBuf::from(&path);
+        if !root.exists() {
+            return Vec::new();
+        }
+        let mut items = Vec::new();
+        if let Ok(entries) = fs::read_dir(&root) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                let name = entry.file_name().to_string_lossy().to_string();
+                if p.is_dir() {
+                    let (sz, cnt) = measure_dir(&p);
+                    items.push(FileNode {
+                        name,
+                        path: p.to_string_lossy().to_string(),
+                        size: sz,
+                        is_dir: true,
+                        files_count: cnt,
+                    });
+                } else if p.is_file() {
+                    let sz = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    items.push(FileNode {
+                        name,
+                        path: p.to_string_lossy().to_string(),
+                        size: sz,
+                        is_dir: false,
+                        files_count: 1,
+                    });
+                }
+            }
+        }
+        items.sort_by(|a, b| b.size.cmp(&a.size));
+        items
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
 async fn clean_junk_category(path: String) -> u64 {
     tauri::async_runtime::spawn_blocking(move || {
         let root = PathBuf::from(&path);
@@ -1053,6 +1093,106 @@ $vram = if ($qwMem -and $qwMem -gt 0) { [math]::Round($qwMem / 1GB, 0) } elseif 
     .unwrap()
 }
 
+#[derive(Serialize)]
+pub struct PingTarget { name: String, host: String, ping_ms: i32 }
+
+#[derive(Serialize)]
+pub struct NetworkDiagnostics {
+    local_ip: String,
+    public_ip: String,
+    country_code: String,
+    country_name: String,
+    targets: Vec<PingTarget>,
+}
+
+fn measure_ping(host: &str) -> i32 {
+    if let Ok(o) = Command::new("ping").args(["-n", "1", "-w", "1000", host]).output() {
+        let txt = String::from_utf8_lossy(&o.stdout);
+        for line in txt.lines() {
+            if let Some(idx) = line.find("TTL=").or_else(|| line.find("ttl=")) {
+                let before = &line[..idx];
+                if let Some(eq_idx) = before.rfind('=').or_else(|| before.rfind('<')) {
+                    let num_part: String = before[eq_idx + 1..].chars().take_while(|c| c.is_ascii_digit()).collect();
+                    if let Ok(ms) = num_part.parse::<i32>() { return ms.max(1); }
+                }
+            }
+        }
+    }
+    -1
+}
+
+#[tauri::command]
+async fn check_network_ping() -> NetworkDiagnostics {
+    tauri::async_runtime::spawn_blocking(|| {
+        let local_ip = std::net::UdpSocket::bind("0.0.0.0:0")
+            .and_then(|s| { s.connect("8.8.8.8:80")?; s.local_addr() })
+            .map(|a| a.ip().to_string())
+            .unwrap_or_else(|_| "127.0.0.1".to_string());
+
+        let geo_ps = r#"
+try {
+  $r = Invoke-RestMethod -Uri 'https://ipwho.is' -TimeoutSec 4
+  if ($r.success -eq $true -and $r.ip) {
+    "$($r.ip)|$($r.country_code)|$($r.country)"
+  } else {
+    $ip = (Invoke-RestMethod -Uri 'https://ipify.org' -TimeoutSec 3).Trim()
+    "$ip||"
+  }
+} catch {
+  try {
+    $ip = (Invoke-RestMethod -Uri 'https://ipify.org' -TimeoutSec 3).Trim()
+    "$ip||"
+  } catch { "Offline||" }
+}
+"#;
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-Command", geo_ps])
+            .output();
+
+        let mut public_ip = "Offline".to_string();
+        let mut country_code = String::new();
+        let mut country_name = String::new();
+
+        if let Ok(o) = out {
+            let line = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            let parts: Vec<&str> = line.split('|').collect();
+            if !parts.is_empty() && !parts[0].is_empty() {
+                public_ip = parts[0].trim().to_string();
+            }
+            if parts.len() >= 2 {
+                country_code = parts[1].trim().to_lowercase();
+            }
+            if parts.len() >= 3 {
+                country_name = parts[2].trim().to_string();
+            }
+        }
+
+        let hosts = [
+            ("Cloudflare DNS", "1.1.1.1"),
+            ("Google DNS", "8.8.8.8"),
+            ("Steam", "steamcommunity.com"),
+            ("Discord", "discord.com"),
+        ];
+        let targets = hosts
+            .iter()
+            .map(|(n, h)| PingTarget {
+                name: n.to_string(),
+                host: h.to_string(),
+                ping_ms: measure_ping(h),
+            })
+            .collect();
+
+        NetworkDiagnostics {
+            local_ip,
+            public_ip,
+            country_code,
+            country_name,
+            targets,
+        }
+    })
+    .await
+    .unwrap()
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let sys = System::new_with_specifics(
@@ -1078,9 +1218,11 @@ pub fn run() {
             get_startup_items,
             remove_startup_item,
             scan_junk,
+            preview_junk_category,
             clean_junk_category,
             run_quick_tool,
-            get_hardware_specs
+            get_hardware_specs,
+            check_network_ping
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
