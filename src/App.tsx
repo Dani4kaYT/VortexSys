@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Activity,
@@ -168,6 +168,14 @@ function formatBytes(bytes: number, units: string[]): string {
   const k = 1024;
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return `${(bytes / Math.pow(k, i)).toFixed(i > 1 ? 2 : 0)} ${units[i]}`;
+}
+
+function formatDriveName(name: string, lang: Lang): string {
+  if (!name) return "";
+  if (lang === "en" && name.trim().toLowerCase() === "локальный диск") {
+    return "Local Disk";
+  }
+  return name;
 }
 
 function Sparkline({ data, color }: { data: number[]; color: string }) {
@@ -378,6 +386,7 @@ export default function App() {
           {stats?.disks.map((d) => {
             const used = d.total_gb - d.available_gb;
             const pct = Math.min((used / Math.max(d.total_gb, 1)) * 100, 100);
+            const displayDriveName = formatDriveName(d.name, lang);
             return (
               <div
                 key={d.mount_point}
@@ -390,7 +399,7 @@ export default function App() {
               >
                 <div className="flex justify-between text-xs mb-1">
                   <span className="font-semibold text-slate-200">
-                    {d.mount_point} {d.name && `(${d.name})`}
+                    {d.mount_point} {displayDriveName && `(${displayDriveName})`}
                   </span>
                   <span className="text-slate-400">{pct.toFixed(0)}%</span>
                 </div>
