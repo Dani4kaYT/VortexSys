@@ -650,7 +650,7 @@
     <div class="container">
       <div class="pill">
         <span>⚡</span>
-        <span data-i18n="heroBadge">Написано на Rust & Tauri • Звуковые эффекты UI</span>
+        <span class="version-badge mono">v2.0.0</span>
       </div>
 
       <h1>
@@ -789,26 +789,26 @@
     </div>
   </section>
 
-  <section id="download" class="download">
+    <section id="download" class="download">
     <div class="container">
       <div class="section-head">
-        <h2 data-i18n="dlHeading">Скачать VortexSys v1.0.1</h2>
+        <h2 data-i18n="dlHeading">Скачать VortexSys v2.0.0</h2>
         <p data-i18n="dlSub">Windows 10 / 11 (x64) • Бесплатно • Без рекламы и фоновых служб</p>
       </div>
 
-      <div class="grid-2">
+      <div class="grid-3" style="max-width: 1020px; margin: 0 auto;">
         <div class="dl-card featured">
           <div>
             <div class="dl-top">
               <span class="tag-cyan">Portable</span>
-              <span class="mono" style="font-size:12px; color:#94a3b8;">22.6 MB</span>
+              <span class="mono" style="font-size:12px; color:#94a3b8;">.exe</span>
             </div>
             <h3>VortexSys.exe</h3>
             <p data-i18n="dlPortDesc">
-              Автономный исполняемый файл. Не требует установки — можно запускать с Рабочего стола или флешки.
+              Автономный исполняемый файл. Не требует установки — запускается с Рабочего стола или флешки.
             </p>
           </div>
-          <a href="https://github.com/Dani4kaYT/VortexSys/releases/download/1.1.1/VortexSys.exe" class="btn-primary dl-btn-full">
+          <a href="https://github.com/Dani4kaYT/VortexSys/releases/download/2.0.0/VortexSys.exe" class="btn-primary dl-btn-full">
             <span data-i18n="dlPortBtn">⬇ Скачать Portable (.exe)</span>
           </a>
         </div>
@@ -817,15 +817,31 @@
           <div>
             <div class="dl-top">
               <span class="tag-gray">Installer (NSIS)</span>
-              <span class="mono" style="font-size:12px; color:#94a3b8;">4.35 MB</span>
+              <span class="mono" style="font-size:12px; color:#94a3b8;">.exe</span>
             </div>
-            <h3>VortexSys_1.1.1_x64-setup.exe</h3>
+            <h3>VortexSys_2.0.0_x64-setup.exe</h3>
             <p data-i18n="dlInstDesc">
               Стандартный установщик Windows. Добавляет ярлык на Рабочий стол и в меню «Пуск».
             </p>
           </div>
-          <a href="https://github.com/Dani4kaYT/VortexSys/releases/download/1.1.1/VortexSys_1.1.1_x64-setup.exe" class="dl-btn-alt">
+          <a href="https://github.com/Dani4kaYT/VortexSys/releases/download/2.0.0/VortexSys_2.0.0_x64-setup.exe" class="dl-btn-alt">
             <span data-i18n="dlInstBtn">📦 Скачать установщик</span>
+          </a>
+        </div>
+
+        <div class="dl-card">
+          <div>
+            <div class="dl-top">
+              <span class="tag-gray">Windows Package</span>
+              <span class="mono" style="font-size:12px; color:#94a3b8;">.msi</span>
+            </div>
+            <h3>VortexSys_2.0.0_x64_en-US.msi</h3>
+            <p data-i18n="dlMsiDesc">
+              Официальный MSI-пакет для системного развёртывания через Установщик Windows.
+            </p>
+          </div>
+          <a href="https://github.com/Dani4kaYT/VortexSys/releases/download/2.0.0/VortexSys_2.0.0_x64_en-US.msi" class="dl-btn-alt">
+            <span data-i18n="dlMsiBtn">💿 Скачать MSI-пакет</span>
           </a>
         </div>
       </div>
@@ -833,12 +849,12 @@
       <div class="admin-tip">
         <span style="font-size:18px;">🛡️</span>
         <span data-i18n="adminNote">
-          Совет: для работы сверхбыстрого сканера NTFS ($MFT) запускайте VortexSys от имени администратора (Windows требует повышенных прав для прямого чтения таблицы тома).
+          Совет: для работы сверхбыстрого сканера NTFS ($MFT) и очистки системного кэша запускайте VortexSys от имени администратора.
         </span>
       </div>
     </div>
   </section>
-
+  
   <footer>
     <div class="container">
       VortexSys • Built with Rust, Tauri & React •
@@ -852,7 +868,7 @@
         navFeatures: "Возможности",
         navDownload: "Скачать",
         btnDownloadTop: "Скачать",
-        heroBadge: "Написано на Rust & Tauri • Звуковые эффекты UI",
+        heroBadge: "Написано на Rust & Tauri • Cleaner, Startup Radar & MFT",
         heroTitle1: "Диспетчер задач и ",
         heroTitle2: "NTFS MFT-сканер",
         heroTitle3: " нового поколения",
@@ -867,19 +883,21 @@
         f2Desc: "Графики нагрузки CPU и RAM в реальном времени, загрузка каждого логического потока, пути запуска процессов и принудительное снятие зависших задач.",
         f3Title: "Treemap и Топ-30 файлов",
         f3Desc: "Наглядная карта занятого пространства и мгновенный список 30 самых тяжелых файлов на диске с открытием в Проводнике в один клик.",
-        dlHeading: "Скачать VortexSys v1.1.1",
+        dlHeading: "Скачать VortexSys v2.0.0",
         dlSub: "Windows 10 / 11 (x64) • Бесплатно • Без рекламы и фоновых служб",
         dlPortDesc: "Автономный исполняемый файл. Не требует установки — можно запускать с Рабочего стола или флешки.",
         dlPortBtn: "⬇ Скачать Portable (.exe)",
         dlInstDesc: "Стандартный установщик Windows. Добавляет ярлык на Рабочий стол и в меню «Пуск».",
         dlInstBtn: "📦 Скачать установщик",
+        dlMsiDesc: "Официальный MSI-пакет для системного развёртывания через Установщик Windows.",
+        dlMsiBtn: "💿 Скачать MSI-пакет",
         adminNote: "Совет: для работы сверхбыстрого сканера NTFS ($MFT) запускайте VortexSys от имени администратора (Windows требует повышенных прав для прямого чтения таблицы тома)."
       },
       en: {
         navFeatures: "Features",
         navDownload: "Download",
         btnDownloadTop: "Download",
-        heroBadge: "Built with Rust & Tauri • Interactive UI Sounds",
+        heroBadge: "Built with Rust & Tauri • Cleaner, Startup Radar & MFT",
         heroTitle1: "Next-Gen Task Manager & ",
         heroTitle2: "NTFS MFT Scanner",
         heroTitle3: " for Windows",
@@ -894,12 +912,14 @@
         f2Desc: "Live CPU & RAM sparklines, per-thread load bars, executable file paths, and instant process termination.",
         f3Title: "Treemap & Top 30 Files",
         f3Desc: "Visual space allocation blocks and an instant list of the 30 largest files on your drive with one-click Explorer reveal.",
-        dlHeading: "Download VortexSys v1.1.1",
+        dlHeading: "Download VortexSys v2.0.0",
         dlSub: "Windows 10 / 11 (x64) • Free • No ads or background services",
         dlPortDesc: "Standalone executable. No installation required — run directly from your Desktop or USB drive.",
         dlPortBtn: "⬇ Download Portable (.exe)",
         dlInstDesc: "Standard Windows installer. Creates Desktop and Start Menu shortcuts.",
         dlInstBtn: "📦 Download Installer",
+        dlMsiDesc: "Official MSI installer package for Windows Installer deployment.",
+        dlMsiBtn: "💿 Download MSI Package",
         adminNote: "Tip: To enable the ultra-fast NTFS ($MFT) scanner, run VortexSys as Administrator (Windows requires elevated privileges for direct volume reading)."
       }
     };
