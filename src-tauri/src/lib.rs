@@ -956,6 +956,103 @@ async fn scan_directory(
         .map_err(|e| e.to_string())?
 }
 
+
+#[derive(Serialize)]
+pub struct HardwareSpecs {
+    cpu_brand: String,
+    cpu_cores_phys: usize,
+    cpu_threads: usize,
+    cpu_freq_mhz: u64,
+    gpu_name: String,
+    gpu_vram_gb: f64,
+    ram_total_gb: f64,
+    ram_speed_mhz: String,
+    motherboard: String,
+    bios_version: String,
+    os_name: String,
+    host_name: String,
+}
+
+#[tauri::command]
+async fn get_hardware_specs() -> HardwareSpecs {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut sys = System::new_with_specifics(
+            RefreshKind::nothing()
+                .with_cpu(sysinfo::CpuRefreshKind::everything())
+                .with_memory(sysinfo::MemoryRefreshKind::everything()),
+        );
+        sys.refresh_cpu_all();
+
+        let cpu_brand = sys
+            .cpus()
+            .first()
+            .map(|c| c.brand().trim().to_string())
+            .unwrap_or_else(|| "Unknown CPU".to_string());
+        let cpu_freq_mhz = sys.cpus().first().map(|c| c.frequency()).unwrap_or(0);
+        let cpu_cores_phys = sys.physical_core_count().unwrap_or(0);
+        let cpu_threads = sys.cpus().len();
+        let ram_total_gb = sys.total_memory() as f64 / 1024.0 / 1024.0 / 1024.0;
+        let os_name = System::long_os_version().unwrap_or_else(|| "Windows".to_string());
+        let host_name = System::host_name().unwrap_or_else(|| "PC".to_string());
+
+        let ps_script = r#"
+$gpu = Get-CimInstance Win32_VideoController | Select-Object -First 1
+$board = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
+$bios = Get-CimInstance Win32_BIOS | Select-Object -First 1
+$ram = Get-CimInstance Win32_PhysicalMemory | Select-Object -First 1
+$qwMem = (Get-ItemProperty "HKLM:\SYSTEM\ControlSet001\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\000*" -Name "HardwareInformation.qwMemorySize" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty "HardwareInformation.qwMemorySize" | Measure-Object -Maximum).Maximum
+$vram = if ($qwMem -and $qwMem -gt 0) { [math]::Round($qwMem / 1GB, 0) } elseif ($gpu.AdapterRAM) { [math]::Round($gpu.AdapterRAM / 1GB, 2) } else { 0 }
+"$($gpu.Name)|$vram|$($board.Manufacturer) $($board.Product)|$($bios.SMBIOSBIOSVersion)|$($ram.Speed)"
+"#;
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-Command", ps_script])
+            .output();
+
+        let mut gpu_name = "Standard Display Adapter".to_string();
+        let mut gpu_vram_gb = 0.0;
+        let mut motherboard = "Unknown Motherboard".to_string();
+        let mut bios_version = "Unknown".to_string();
+        let mut ram_speed_mhz = "—".to_string();
+
+        if let Ok(o) = out {
+            let line = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            let parts: Vec<&str> = line.split('|').collect();
+            if parts.len() >= 5 {
+                if !parts[0].trim().is_empty() {
+                    gpu_name = parts[0].trim().to_string();
+                }
+                gpu_vram_gb = parts[1].trim().replace(',', ".").parse::<f64>().unwrap_or(0.0);
+                if !parts[2].trim().is_empty() {
+                    motherboard = parts[2].trim().to_string();
+                }
+                if !parts[3].trim().is_empty() {
+                    bios_version = parts[3].trim().to_string();
+                }
+                if !parts[4].trim().is_empty() && parts[4].trim() != "0" {
+                    ram_speed_mhz = format!("{} MHz", parts[4].trim());
+                }
+            }
+        }
+
+        HardwareSpecs {
+            cpu_brand,
+            cpu_cores_phys,
+            cpu_threads,
+            cpu_freq_mhz,
+            gpu_name,
+            gpu_vram_gb,
+            ram_total_gb,
+            ram_speed_mhz,
+            motherboard,
+            bios_version,
+            os_name,
+            host_name,
+        }
+    })
+    .await
+    .unwrap()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let sys = System::new_with_specifics(
@@ -982,7 +1079,9 @@ pub fn run() {
             remove_startup_item,
             scan_junk,
             clean_junk_category,
-            run_quick_tool
+            run_quick_tool,
+            get_hardware_specs
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
