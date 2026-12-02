@@ -31,6 +31,8 @@ import {
   CheckCircle2,
   Copy,
   Check,
+  Eye,
+  X,
 } from "lucide-react";
 
 interface ProcessInfo {
@@ -116,7 +118,25 @@ interface HardwareSpecs {
   host_name: string;
 }
 
-type Lang = "ru" | "en";
+interface DeleteModalState {
+  title: string;
+  subtitle: string;
+  items: FileNode[];
+  totalSize: number;
+  confirmLabel: string;
+  isPreviewOnly?: boolean;
+  onConfirm?: () => Promise<void>;
+}
+
+interface NetworkDiagnostics {
+  local_ip: string;
+  public_ip: string;
+  country_code: string;
+  country_name: string;
+  targets: { name: string; host: string; ping_ms: number }[];
+}
+
+type Lang = "ru" | "en" | "es";
 type SoundType = "click" | "scan" | "done" | "kill";
 type ThemeId = "cyan" | "emerald" | "crimson";
 type TabId = "processes" | "disk" | "hardware" | "cleaner" | "startup" | "tools";
@@ -359,7 +379,163 @@ const TRANSLATIONS = {
       "One-click launch for essential Windows maintenance commands and admin consoles.",
     byteUnits: ["B", "KB", "MB", "GB", "TB"],
   },
+  es: {
+    subtitle: "NTFS MFT & System Engine",
+    tabProcesses: "Administrador de tareas",
+    tabDisk: "Analizador de disco",
+    tabHardware: "Componentes de PC",
+    hwTitle: "Especificaciones de Hardware",
+    hwDesc: "Resumen detallado del equipo: procesador, tarjeta gráfica, memoria, placa base y unidades.",
+    copySpecs: "Copiar config",
+    copiedSpecs: "¡Copiado!",
+    hwCpu: "Procesador (CPU)",
+    hwGpu: "Tarjeta gráfica (GPU)",
+    hwRam: "Memoria (RAM)",
+    hwBoard: "Placa base y BIOS",
+    hwStorage: "Unidades de almacenamiento",
+    tabCleaner: "Limpiador de basura",
+    tabStartup: "Inicio y Radar",
+    tabTools: "Herramientas Windows",
+    drives: "Unidades",
+    free: "Libre",
+    gb: "GB",
+    mb: "MB",
+    cpuTitle: "Procesador (CPU)",
+    ramTitle: "Memoria (RAM)",
+    netTitle: "Red (Rx / Tx)",
+    threadsTitle: "Hilos de CPU",
+    activeProcs: "Procesos",
+    threadTooltip: "Hilo",
+    searchPlaceholder: "Buscar por nombre de proceso o PID...",
+    sortBy: "Ordenar:",
+    sortMemory: "Memoria (RAM)",
+    sortCpu: "Procesador (CPU)",
+    colProcess: "Proceso",
+    colMemory: "Memoria",
+    colActions: "Acciones",
+    openLocation: "Abrir ubicación del archivo",
+    killProcess: "Finalizar tarea",
+    killFailed: (name: string) => `No se pudo finalizar ${name}. Puede estar protegido por el sistema.`,
+    diskBtn: "Disco",
+    sizeLabel: "Tamaño:",
+    instant: "⚡ Instantáneo (0 ms)",
+    sec: "seg",
+    rescanTooltip: "Volver a leer la tabla $MFT del disco",
+    scanErrorPrefix: "Error de escaneo:",
+    scanningTitle: "Leyendo tabla NTFS ($MFT) directamente...",
+    scanningDesc: "Analizando índice de archivos directamente del volumen sin recorrer carpetas",
+    emptyTitle: "Seleccione un disco arriba para escaneo MFT instantáneo",
+    emptyDesc: "El motor lee directamente la tabla maestra de archivos NTFS ($MFT) en segundos y crea un mapa visual del disco.",
+    subTabTree: "Carpetas y Mapa (Treemap)",
+    subTabTop: "Top 30 archivos más grandes",
+    colName: "Nombre",
+    colShare: "Cuota",
+    colSize: "Tamaño",
+    openInExplorer: "Abrir en el Explorador",
+    deleteItem: "Eliminar permanentemente",
+    confirmDelete: (name: string) => `¿Seguro que deseas eliminar permanentemente "${name}"? Esta acción no se puede deshacer.`,
+    treemapTitle: "Mapa visual de espacio (Top 12)",
+    colFile: "Archivo",
+    colPath: "Ruta",
+    colOpen: "Acciones",
+    soundOn: "Sonido activado",
+    soundOff: "Sonido silenciado",
+    themeTooltip: "Cambiar tema de color",
+    startupTitle: "Inicio de Windows y Radar de seguridad",
+    startupDesc: "Analiza el registro (HKCU/HKLM Run) y la carpeta Inicio en busca de scripts sospechosos o accesos rotos.",
+    refreshStartup: "Actualizar lista",
+    suspiciousBadge: "Ruta sospechosa",
+    brokenBadge: "Roto (archivo no existe)",
+    cleanBadge: "Verificado",
+    removeStartup: "Quitar del inicio",
+    confirmRemoveStartup: (name: string) => `¿Quitar "${name}" del inicio de Windows?`,
+    noStartupItems: "No se encontraron elementos de inicio",
+    uptimeLabel: "Tiempo activo:",
+    cleanerTitle: "Limpiador inteligente de archivos temporales",
+    cleanerDesc: "Elimina de forma segura archivos temporales, caché de Windows Update y volcados de errores.",
+    scanJunkBtn: "Escanear basura",
+    cleanAllBtn: "Limpiar todo",
+    cleanOneBtn: "Limpiar",
+    freedToast: (sz: string) => `Liberado: ${sz}`,
+    filesCount: "archivos",
+    toolsTitle: "Herramientas rápidas y ajustes de Windows",
+    toolsDesc: "Acceso en un clic a comandos esenciales de mantenimiento y consolas administrativas.",
+    byteUnits: ["B", "KB", "MB", "GB", "TB"],
+  },
 };
+function CountryFlag({ code }: { code: string }) {
+  const c = code.toLowerCase();
+  if (c === "ru") {
+    return (
+      <svg viewBox="0 0 3 2" className="w-4 h-3 rounded-[2px] inline-block shrink-0 shadow-sm">
+        <rect width="3" height="2" fill="#fff" />
+        <rect y="0.66" width="3" height="1.34" fill="#0039a6" />
+        <rect y="1.33" width="3" height="0.67" fill="#d52b1e" />
+      </svg>
+    );
+  }
+  if (c === "by") {
+    return (
+      <svg viewBox="0 0 6 3" className="w-4 h-3 rounded-[2px] inline-block shrink-0 shadow-sm">
+        <rect width="6" height="2" fill="#ce1720" />
+        <rect y="2" width="6" height="1" fill="#007c30" />
+        <rect width="1" height="3" fill="#fff" />
+      </svg>
+    );
+  }
+  if (c === "de") {
+    return (
+      <svg viewBox="0 0 5 3" className="w-4 h-3 rounded-[2px] inline-block shrink-0 shadow-sm">
+        <rect width="5" height="1" fill="#000" />
+        <rect y="1" width="5" height="1" fill="#dd0000" />
+        <rect y="2" width="5" height="1" fill="#ffce00" />
+      </svg>
+    );
+  }
+  if (c === "nl") {
+    return (
+      <svg viewBox="0 0 3 2" className="w-4 h-3 rounded-[2px] inline-block shrink-0 shadow-sm">
+        <rect width="3" height="0.67" fill="#ae1c28" />
+        <rect y="0.67" width="3" height="0.67" fill="#fff" />
+        <rect y="1.33" width="3" height="0.67" fill="#21468b" />
+      </svg>
+    );
+  }
+  if (c === "fi") {
+    return (
+      <svg viewBox="0 0 18 11" className="w-4 h-3 rounded-[2px] inline-block shrink-0 shadow-sm">
+        <rect width="18" height="11" fill="#fff" />
+        <rect x="5" width="3" height="11" fill="#003580" />
+        <rect y="4" width="18" height="3" fill="#003580" />
+      </svg>
+    );
+  }
+  if (c === "kz") {
+    return (
+      <svg viewBox="0 0 2 1" className="w-4 h-3 rounded-[2px] inline-block shrink-0 shadow-sm">
+        <rect width="2" height="1" fill="#00afca" />
+        <circle cx="1" cy="0.5" r="0.22" fill="#fec50c" />
+      </svg>
+    );
+  }
+  if (c === "us" || c === "gb") {
+    return (
+      <svg viewBox="0 0 3 2" className="w-4 h-3 rounded-[2px] inline-block shrink-0 shadow-sm">
+        <rect width="3" height="2" fill="#b22234" />
+        <rect y="0.4" width="3" height="0.3" fill="#fff" />
+        <rect y="1.0" width="3" height="0.3" fill="#fff" />
+        <rect y="1.6" width="3" height="0.3" fill="#fff" />
+        <rect width="1.3" height="1.1" fill="#3c3b6e" />
+      </svg>
+    );
+  }
+  return (
+    <span className="px-1 py-0.2 rounded bg-slate-800 border border-slate-700 text-[9px] font-bold uppercase text-slate-200">
+      {code}
+    </span>
+  );
+}
+
 function formatBytes(bytes: number, units: string[]): string {
   if (bytes === 0) return `0 ${units[0]}`;
   const k = 1024;
@@ -382,12 +558,12 @@ function formatUptime(sec: number, lang: Lang): string {
 
 function formatDriveName(name: string, lang: Lang): string {
   if (!name) return "";
-  if (lang === "en" && name.trim().toLowerCase() === "локальный диск") {
-    return "Local Disk";
+  if (name.trim().toLowerCase() === "локальный диск") {
+    if (lang === "en") return "Local Disk";
+    if (lang === "es") return "Disco local";
   }
   return name;
 }
-
 function Sparkline({
   data,
   color,
@@ -442,50 +618,62 @@ const QUICK_TOOLS = [
     id: "flush_dns",
     titleRu: "Очистить DNS-кэш",
     titleEn: "Flush DNS Cache",
+    titleEs: "Limpiar caché DNS",
     descRu: "Сбрасывает кэш сетевых адресов (ipconfig /flushdns) для исправления проблем с сайтами.",
     descEn: "Clears local DNS resolver cache (ipconfig /flushdns) to fix connection issues.",
+    descEs: "Borra la caché DNS local (ipconfig /flushdns) para solucionar problemas de red.",
   },
   {
     id: "restart_explorer",
     titleRu: "Перезапустить Проводник",
     titleEn: "Restart Windows Explorer",
+    titleEs: "Reiniciar Explorador",
     descRu: "Мгновенно перезагружает панель задач и рабочий стол без перезагрузки ПК.",
     descEn: "Instantly restarts taskbar and desktop shell without rebooting.",
+    descEs: "Reinicia al instante la barra de tareas y el escritorio sin reiniciar el PC.",
   },
   {
     id: "taskschd",
     titleRu: "Планировщик заданий",
     titleEn: "Task Scheduler",
+    titleEs: "Programador de tareas",
     descRu: "Открывает системный планировщик для проверки скрытых фоновых задач.",
     descEn: "Opens Windows Task Scheduler to inspect background triggers.",
+    descEs: "Abre el Programador de tareas de Windows para revisar procesos ocultos.",
   },
   {
     id: "services",
     titleRu: "Службы Windows",
     titleEn: "Windows Services",
+    titleEs: "Servicios de Windows",
     descRu: "Управление системными службами и фоновыми драйверами (services.msc).",
     descEn: "Manage system services and background daemons (services.msc).",
+    descEs: "Administra servicios del sistema y controladores en segundo plano.",
   },
   {
     id: "regedit",
     titleRu: "Редактор реестра",
     titleEn: "Registry Editor",
+    titleEs: "Editor del Registro",
     descRu: "Прямой запуск системного редактора реестра Windows (regedit.exe).",
     descEn: "Direct launch of the Windows Registry Editor (regedit.exe).",
+    descEs: "Inicio directo del Editor del Registro de Windows (regedit.exe).",
   },
   {
     id: "msinfo",
     titleRu: "Сведения о системе",
     titleEn: "System Information",
+    titleEs: "Información del sistema",
     descRu: "Подробная сводка об оборудовании, BIOS, драйверах и компонентах ПК.",
     descEn: "Detailed hardware, BIOS, driver, and component diagnostics.",
+    descEs: "Diagnóstico detallado de hardware, BIOS, controladores y componentes.",
   },
 ];
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(() => {
     const saved = localStorage.getItem("vortexsys_lang");
-    return saved === "en" ? "en" : "ru";
+    return saved === "en" || saved === "es" ? saved : "ru";
   });
 
   const [themeId, setThemeId] = useState<ThemeId>(() => {
@@ -573,7 +761,7 @@ export default function App() {
 
   const toggleLanguage = () => {
     playSound("click");
-    const next: Lang = lang === "ru" ? "en" : "ru";
+    const order: Lang[] = ["ru", "en", "es"]; const next = order[(order.indexOf(lang) + 1) % order.length];
     setLang(next);
     localStorage.setItem("vortexsys_lang", next);
   };
@@ -612,6 +800,79 @@ export default function App() {
   const [hwSpecs, setHwSpecs] = useState<HardwareSpecs | null>(null);
   const [isHwLoading, setIsHwLoading] = useState(false);
   const [copiedHw, setCopiedHw] = useState(false);
+  const [deleteModal, setDeleteModal] = useState<DeleteModalState | null>(null);
+  const [isModalLoading, setIsModalLoading] = useState(false);
+  const [netDiag, setNetDiag] = useState<NetworkDiagnostics | null>(null);
+  const [isPinging, setIsPinging] = useState(false);
+
+  const runPingTest = useCallback(async () => {
+    playSound("scan");
+    setIsPinging(true);
+    try {
+      const res = await invoke<NetworkDiagnostics>("check_network_ping");
+      setNetDiag(res);
+      playSound("done");
+    } finally {
+      setIsPinging(false);
+    }
+  }, [playSound]);
+
+  const openJunkModal = async (cat: JunkCategory, previewOnly: boolean) => {
+    playSound("click");
+    const catTitle = lang === "ru" ? ({ user_temp: "Временные файлы (%TEMP%)", win_temp: "Системный Temp (Windows\\Temp)", wu_cache: "Кэш обновлений Windows", crash_dumps: "Дампы сбоев (CrashDumps)" }[cat.id] || cat.name_en) : lang === "es" ? ({ user_temp: "Temporales (%TEMP%)", win_temp: "Temp del sistema", wu_cache: "Caché Windows Update", crash_dumps: "Volcados (CrashDumps)" }[cat.id] || cat.name_en) : cat.name_en;
+    setIsModalLoading(true);
+    setDeleteModal({
+      title: previewOnly ? (lang === "ru" ? "Содержимое категории" : lang === "es" ? "Contenido" : "Category Contents") : (lang === "ru" ? "Подтверждение удаления" : lang === "es" ? "Confirmar eliminación" : "Confirm Deletion"),
+      subtitle: `${catTitle} (${cat.path})`,
+      items: [],
+      totalSize: cat.size_bytes,
+      confirmLabel: lang === "ru" ? "Удалить безвозвратно" : lang === "es" ? "Eliminar" : "Delete Permanently",
+      isPreviewOnly: previewOnly,
+      onConfirm: async () => {
+        playSound("kill");
+        const freed = await invoke<number>("clean_junk_category", { path: cat.path });
+        setFreedNotice(t.freedToast(formatBytes(freed, t.byteUnits)));
+        setDeleteModal(null);
+        handleScanJunk();
+      },
+    });
+    try {
+      const files = await invoke<FileNode[]>("preview_junk_category", { path: cat.path });
+      setDeleteModal((prev) => (prev ? { ...prev, items: files } : null));
+    } finally {
+      setIsModalLoading(false);
+    }
+  };
+
+  const openCleanAllModal = async () => {
+    playSound("click");
+    const nonEmpty = junkList.filter((c) => c.size_bytes > 0);
+    if (nonEmpty.length === 0) return;
+    setIsModalLoading(true);
+    setDeleteModal({
+      title: lang === "ru" ? "Подтверждение удаления" : lang === "es" ? "Confirmar eliminación" : "Confirm Deletion",
+      subtitle: t.cleanAllBtn,
+      items: [],
+      totalSize: nonEmpty.reduce((acc, c) => acc + c.size_bytes, 0),
+      confirmLabel: lang === "ru" ? "Удалить безвозвратно" : lang === "es" ? "Eliminar" : "Delete Permanently",
+      onConfirm: async () => {
+        playSound("kill");
+        let totalFreed = 0;
+        for (const cat of nonEmpty) totalFreed += await invoke<number>("clean_junk_category", { path: cat.path });
+        setFreedNotice(t.freedToast(formatBytes(totalFreed, t.byteUnits)));
+        setDeleteModal(null);
+        handleScanJunk();
+      },
+    });
+    try {
+      const allItems: FileNode[] = [];
+      for (const cat of nonEmpty) allItems.push(...(await invoke<FileNode[]>("preview_junk_category", { path: cat.path })));
+      allItems.sort((a, b) => b.size - a.size);
+      setDeleteModal((prev) => (prev ? { ...prev, items: allItems } : null));
+    } finally {
+      setIsModalLoading(false);
+    }
+  };
 
   const loadHardware = useCallback(async () => {
     setIsHwLoading(true);
@@ -696,24 +957,7 @@ export default function App() {
     }
   }, [activeTab, loadStartup, handleScanJunk, junkList.length]);
 
-  const handleCleanCategory = async (cat: JunkCategory) => {
-    playSound("kill");
-    const freed = await invoke<number>("clean_junk_category", { path: cat.path });
-    setFreedNotice(t.freedToast(formatBytes(freed, t.byteUnits)));
-    handleScanJunk();
-  };
 
-  const handleCleanAllJunk = async () => {
-    playSound("kill");
-    let totalFreed = 0;
-    for (const cat of junkList) {
-      if (cat.size_bytes > 0) {
-        totalFreed += await invoke<number>("clean_junk_category", { path: cat.path });
-      }
-    }
-    setFreedNotice(t.freedToast(formatBytes(totalFreed, t.byteUnits)));
-    handleScanJunk();
-  };
 
   const handleRunTool = async (toolId: string) => {
     playSound("click");
@@ -757,17 +1001,23 @@ export default function App() {
     }
   };
 
-  const handleDeleteDiskItem = async (item: FileNode) => {
-    if (!window.confirm(t.confirmDelete(item.name))) return;
-    playSound("kill");
-    try {
-      await invoke<boolean>("delete_disk_item", { path: item.path });
-      if (scanResult) {
-        handleScan(scanResult.root_path, false, false);
-      }
-    } catch (err) {
-      alert(String(err));
-    }
+  const handleDeleteDiskItem = (item: FileNode) => {
+    playSound("click");
+    setDeleteModal({
+      title: lang === "ru" ? "Подтверждение удаления" : lang === "es" ? "Confirmar eliminación" : "Confirm Deletion",
+      subtitle: item.path,
+      items: [item],
+      totalSize: item.size,
+      confirmLabel: lang === "ru" ? "Удалить безвозвратно" : lang === "es" ? "Eliminar" : "Delete Permanently",
+      onConfirm: async () => {
+        playSound("kill");
+        try {
+          await invoke<boolean>("delete_disk_item", { path: item.path });
+          setDeleteModal(null);
+          if (scanResult) handleScan(scanResult.root_path, false, false);
+        } catch (err) { alert(String(err)); }
+      },
+    });
   };
 
   const handleRemoveStartup = async (item: StartupItem) => {
@@ -1649,7 +1899,7 @@ export default function App() {
                   {t.scanJunkBtn}
                 </button>
                 <button
-                  onClick={handleCleanAllJunk}
+                  onClick={openCleanAllModal}
                   disabled={totalJunkBytes === 0}
                   className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition disabled:opacity-40 ${theme.primaryBtn}`}
                 >
@@ -1674,7 +1924,7 @@ export default function App() {
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-semibold text-white text-sm">
-                        {lang === "ru" ? ({ user_temp: "Временные файлы пользователя (%TEMP%)", win_temp: "Системные временные файлы (Windows\\Temp)", wu_cache: "Кэш Центра обновлений Windows", crash_dumps: "Дампы сбоев приложений (CrashDumps)" }[cat.id] || cat.name_en) : cat.name_en}
+                        {lang === "ru" ? ({ user_temp: "Временные файлы пользователя (%TEMP%)", win_temp: "Системные временные файлы (Windows\\Temp)", wu_cache: "Кэш Центра обновлений Windows", crash_dumps: "Дампы сбоев приложений (CrashDumps)" }[cat.id] || cat.name_en) : lang === "es" ? ({ user_temp: "Archivos temporales de usuario (%TEMP%)", win_temp: "Archivos temporales del sistema (Windows\\Temp)", wu_cache: "Caché de Windows Update", crash_dumps: "Volcados de errores (CrashDumps)" }[cat.id] || cat.name_en) : cat.name_en}
                       </h3>
                       <span className={`font-mono text-sm font-bold ${theme.accentText}`}>
                         {formatBytes(cat.size_bytes, t.byteUnits)}
@@ -1689,13 +1939,23 @@ export default function App() {
                     <span className="text-xs text-slate-400">
                       {cat.files_count} {t.filesCount}
                     </span>
-                    <button
-                      onClick={() => handleCleanCategory(cat)}
-                      disabled={cat.size_bytes === 0}
-                      className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-medium transition disabled:opacity-30"
-                    >
-                      {t.cleanOneBtn}
-                    </button>
+                                        <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => openJunkModal(cat, true)}
+                        disabled={cat.size_bytes === 0}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium flex items-center gap-1.5 transition disabled:opacity-30"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        {lang === "ru" ? "Список" : lang === "es" ? "Archivos" : "Files"}
+                      </button>
+                      <button
+                        onClick={() => openJunkModal(cat, false)}
+                        disabled={cat.size_bytes === 0}
+                        className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-medium transition disabled:opacity-30"
+                      >
+                        {t.cleanOneBtn}
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1804,6 +2064,53 @@ export default function App() {
               </div>
             )}
 
+            <div className="bg-[#0d1322] border border-slate-800/80 rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Wifi className={`w-4 h-4 ${theme.accentText}`} />
+                    {lang === "ru" ? "Радар Пинга и IP-адреса" : lang === "es" ? "Radar de Ping e IP" : "Ping Radar & IP Diagnostics"}
+                  </h3>
+                  {netDiag && (
+                    <div className="text-xs font-mono text-slate-400 mt-1.5 flex items-center gap-4">
+                      <button onClick={() => navigator.clipboard.writeText(netDiag.local_ip)} className="hover:text-white flex items-center gap-1 cursor-pointer">
+                        Local IP: <strong className="text-slate-200">{netDiag.local_ip}</strong> <Copy className="w-3 h-3" />
+                      </button>
+                      <button onClick={() => navigator.clipboard.writeText(netDiag.public_ip)} className="hover:text-white flex items-center gap-1 cursor-pointer">
+                        Public IP: {netDiag.country_code && (
+                          <CountryFlag code={netDiag.country_code} />
+                        )}
+                        <strong className={theme.accentText}>{netDiag.public_ip}</strong>
+                        {netDiag.country_name && (
+                          <span className="text-[11px] text-slate-400">({netDiag.country_name})</span>
+                        )}
+                        <Copy className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <button onClick={runPingTest} disabled={isPinging} className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${theme.primaryBtn}`}>
+                  <RefreshCw className={`w-3.5 h-3.5 ${isPinging ? "animate-spin" : ""}`} />
+                  {lang === "ru" ? "Замерить пинг" : lang === "es" ? "Medir ping" : "Test Ping"}
+                </button>
+              </div>
+              {netDiag && (
+                <div className="grid grid-cols-4 gap-3">
+                  {netDiag.targets.map((trg) => (
+                    <div key={trg.host} className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-200">{trg.name}</div>
+                        <div className="text-[10px] font-mono text-slate-500">{trg.host}</div>
+                      </div>
+                      <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded-md ${trg.ping_ms < 0 ? "bg-rose-500/20 text-rose-400" : trg.ping_ms < 60 ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"}`}>
+                        {trg.ping_ms < 0 ? "Timeout" : `${trg.ping_ms} ms`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-3 gap-4">
               {QUICK_TOOLS.map((tool) => (
                 <button
@@ -1812,10 +2119,10 @@ export default function App() {
                   className="text-left bg-[#0d1322] hover:bg-slate-800/70 border border-slate-800/80 hover:border-cyan-500/40 rounded-2xl p-5 flex flex-col justify-between gap-3 transition cursor-pointer"
                 >
                   <div className="font-bold text-white text-sm">
-                    {lang === "ru" ? tool.titleRu : tool.titleEn}
+                    {lang === "ru" ? tool.titleRu : lang === "es" ? tool.titleEs : tool.titleEn}
                   </div>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    {lang === "ru" ? tool.descRu : tool.descEn}
+                    {lang === "ru" ? tool.descRu : lang === "es" ? tool.descEs : tool.descEn}
                   </p>
                 </button>
               ))}
@@ -1823,6 +2130,61 @@ export default function App() {
           </div>
         )}
       </main>
+      {deleteModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0d1322] border border-slate-700/80 rounded-2xl w-full max-w-2xl max-h-[82vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-800 flex items-start justify-between gap-4">
+              <div className="overflow-hidden">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
+                  {deleteModal.title}
+                </h3>
+                <p className="text-xs font-mono text-slate-400 truncate mt-1">{deleteModal.subtitle}</p>
+              </div>
+              <button onClick={() => setDeleteModal(null)} className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4">
+              {isModalLoading ? (
+                <div className="py-12 flex justify-center"><RefreshCw className={`w-6 h-6 ${theme.accentText} animate-spin`} /></div>
+              ) : deleteModal.items.length === 0 ? (
+                <div className="py-12 text-center text-sm text-slate-500">Empty</div>
+              ) : (
+                <div className="space-y-1.5">
+                  {deleteModal.items.slice(0, 150).map((f) => (
+                    <div key={f.path} className="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800/80 flex items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2.5 overflow-hidden">
+                        {f.is_dir ? <Folder className="w-4 h-4 text-amber-400 shrink-0" /> : <FileText className="w-4 h-4 text-slate-400 shrink-0" />}
+                        <div className="overflow-hidden">
+                          <div className="font-medium text-slate-200 truncate">{f.name}</div>
+                          <div className="text-[10px] font-mono text-slate-500 truncate">{f.path}</div>
+                        </div>
+                      </div>
+                      <span className="font-mono text-rose-300 font-semibold shrink-0">{formatBytes(f.size, t.byteUnits)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="p-4 bg-slate-900/80 border-t border-slate-800 flex items-center justify-between gap-4">
+              <div className="text-xs text-slate-400 flex items-center gap-4">
+                <span>Items: <strong className="text-white">{deleteModal.items.length}</strong></span>
+                <span>Total: <strong className="text-rose-400 font-mono">{formatBytes(deleteModal.totalSize, t.byteUnits)}</strong></span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={() => setDeleteModal(null)} className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold">
+                  {deleteModal.isPreviewOnly ? (lang === "ru" ? "Закрыть" : lang === "es" ? "Cerrar" : "Close") : (lang === "ru" ? "Отмена" : lang === "es" ? "Cancelar" : "Cancel")}
+                </button>
+                {!deleteModal.isPreviewOnly && deleteModal.onConfirm && (
+                  <button onClick={deleteModal.onConfirm} className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5">
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {deleteModal.confirmLabel}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
