@@ -29,6 +29,8 @@ import {
   Wrench,
   AlertTriangle,
   CheckCircle2,
+  Copy,
+  Check,
 } from "lucide-react";
 
 interface ProcessInfo {
@@ -99,10 +101,25 @@ interface JunkCategory {
   files_count: number;
 }
 
+interface HardwareSpecs {
+  cpu_brand: string;
+  cpu_cores_phys: number;
+  cpu_threads: number;
+  cpu_freq_mhz: number;
+  gpu_name: string;
+  gpu_vram_gb: number;
+  ram_total_gb: number;
+  ram_speed_mhz: string;
+  motherboard: string;
+  bios_version: string;
+  os_name: string;
+  host_name: string;
+}
+
 type Lang = "ru" | "en";
 type SoundType = "click" | "scan" | "done" | "kill";
 type ThemeId = "cyan" | "emerald" | "crimson";
-type TabId = "processes" | "disk" | "cleaner" | "startup" | "tools";
+type TabId = "processes" | "disk" | "hardware" | "cleaner" | "startup" | "tools";
 
 const THEMES: Record<
   ThemeId,
@@ -166,6 +183,16 @@ const TRANSLATIONS = {
     subtitle: "NTFS MFT & System Engine",
     tabProcesses: "Диспетчер задач",
     tabDisk: "Анализатор дисков",
+    tabHardware: "Комплектующие",
+    hwTitle: "Конфигурация и комплектующие ПК",
+    hwDesc: "Подробная аппаратная сводка: процессор, видеокарта, оперативная память, материнская плата и накопители.",
+    copySpecs: "Скопировать конфиг",
+    copiedSpecs: "Скопировано!",
+    hwCpu: "Процессор (CPU)",
+    hwGpu: "Видеокарта (GPU)",
+    hwRam: "Оперативная память (RAM)",
+    hwBoard: "Материнская плата и BIOS",
+    hwStorage: "Установленные накопители",
     tabCleaner: "Очистка мусора",
     tabStartup: "Автозагрузка и Радар",
     tabTools: "Инструменты Windows",
@@ -246,6 +273,16 @@ const TRANSLATIONS = {
     subtitle: "NTFS MFT & System Engine",
     tabProcesses: "Task Manager",
     tabDisk: "Disk Analyzer",
+    tabHardware: "Hardware Specs",
+    hwTitle: "PC Hardware Specifications",
+    hwDesc: "Detailed hardware summary: processor, graphics card, memory, motherboard, and storage drives.",
+    copySpecs: "Copy Specs",
+    copiedSpecs: "Copied!",
+    hwCpu: "Processor (CPU)",
+    hwGpu: "Graphics Card (GPU)",
+    hwRam: "Memory (RAM)",
+    hwBoard: "Motherboard & BIOS",
+    hwStorage: "Storage Drives",
     tabCleaner: "Junk Cleaner",
     tabStartup: "Startup & Radar",
     tabTools: "Windows Tools",
@@ -572,6 +609,36 @@ export default function App() {
   const [isJunkScanning, setIsJunkScanning] = useState(false);
   const [freedNotice, setFreedNotice] = useState<string | null>(null);
   const [toolNotice, setToolNotice] = useState<string | null>(null);
+  const [hwSpecs, setHwSpecs] = useState<HardwareSpecs | null>(null);
+  const [isHwLoading, setIsHwLoading] = useState(false);
+  const [copiedHw, setCopiedHw] = useState(false);
+
+  const loadHardware = useCallback(async () => {
+    setIsHwLoading(true);
+    try {
+      const res = await invoke<HardwareSpecs>("get_hardware_specs");
+      setHwSpecs(res);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsHwLoading(false);
+    }
+  }, []);
+
+  const handleCopySpecs = () => {
+    if (!hwSpecs) return;
+    playSound("click");
+    const text = [
+      `PC: ${hwSpecs.host_name} (${hwSpecs.os_name})`,
+      `CPU: ${hwSpecs.cpu_brand} (${hwSpecs.cpu_cores_phys}C/${hwSpecs.cpu_threads}T @ ${hwSpecs.cpu_freq_mhz} MHz)`,
+      `GPU: ${hwSpecs.gpu_name}${hwSpecs.gpu_vram_gb > 0 ? ` (${hwSpecs.gpu_vram_gb} GB)` : ""}`,
+      `RAM: ${Math.round(hwSpecs.ram_total_gb)} GB (${hwSpecs.ram_speed_mhz})`,
+      `Motherboard: ${hwSpecs.motherboard} (BIOS: ${hwSpecs.bios_version})`,
+    ].join("\n");
+    navigator.clipboard.writeText(text);
+    setCopiedHw(true);
+    setTimeout(() => setCopiedHw(false), 2500);
+  };
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -620,7 +687,9 @@ export default function App() {
   }, [playSound]);
 
   useEffect(() => {
-    if (activeTab === "startup") {
+    if (activeTab === "hardware" && !hwSpecs) {
+      loadHardware();
+    } else if (activeTab === "startup") {
       loadStartup();
     } else if (activeTab === "cleaner" && junkList.length === 0) {
       handleScanJunk();
@@ -839,6 +908,20 @@ export default function App() {
             >
               <HardDrive className="w-4 h-4" />
               {t.tabDisk}
+            </button>
+            <button
+              onClick={() => {
+                playSound("click");
+                setActiveTab("hardware");
+              }}
+              className={`w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium transition-all ${
+                activeTab === "hardware"
+                  ? theme.activeTab
+                  : "text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
+              }`}
+            >
+              <Cpu className="w-4 h-4" />
+              {t.tabHardware}
             </button>
 
             <button
@@ -1446,6 +1529,106 @@ export default function App() {
           </div>
         )}
 
+        {activeTab === "hardware" && (
+          <div className="flex-1 flex flex-col p-6 overflow-y-auto gap-5">
+            <div className="bg-[#0d1322] border border-slate-800/80 rounded-2xl p-5 flex items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Cpu className={`w-5 h-5 ${theme.accentText}`} />
+                  {t.hwTitle}
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">{t.hwDesc}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    playSound("click");
+                    loadHardware();
+                  }}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isHwLoading ? "animate-spin" : ""}`} />
+                </button>
+                <button
+                  onClick={handleCopySpecs}
+                  disabled={!hwSpecs}
+                  className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition disabled:opacity-40 ${theme.primaryBtn}`}
+                >
+                  {copiedHw ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {copiedHw ? t.copiedSpecs : t.copySpecs}
+                </button>
+              </div>
+            </div>
+
+            {isHwLoading && !hwSpecs ? (
+              <div className="flex-1 bg-[#0d1322] border border-slate-800/80 rounded-2xl flex items-center justify-center">
+                <RefreshCw className={`w-8 h-8 ${theme.accentText} animate-spin`} />
+              </div>
+            ) : hwSpecs ? (
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-[#0d1322] border border-slate-800/80 rounded-2xl p-5 space-y-2">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-indigo-400 flex items-center gap-2">
+                    <Cpu className="w-4 h-4" /> {t.hwCpu}
+                  </div>
+                  <div className="text-base font-bold text-white">{hwSpecs.cpu_brand}</div>
+                  <div className="text-xs text-slate-400 font-mono">
+                    {hwSpecs.cpu_cores_phys} Cores / {hwSpecs.cpu_threads} Threads • {hwSpecs.cpu_freq_mhz} MHz
+                  </div>
+                </div>
+
+                <div className="bg-[#0d1322] border border-slate-800/80 rounded-2xl p-5 space-y-2">
+                  <div className={`text-xs font-semibold uppercase tracking-wider ${theme.accentText} flex items-center gap-2`}>
+                    <Monitor className="w-4 h-4" /> {t.hwGpu}
+                  </div>
+                  <div className="text-base font-bold text-white">{hwSpecs.gpu_name}</div>
+                  <div className="text-xs text-slate-400 font-mono">
+                    {hwSpecs.gpu_vram_gb > 0 ? `VRAM: ${hwSpecs.gpu_vram_gb} GB` : hwSpecs.os_name}
+                  </div>
+                </div>
+
+                <div className="bg-[#0d1322] border border-slate-800/80 rounded-2xl p-5 space-y-2">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+                    <MemoryStick className="w-4 h-4" /> {t.hwRam}
+                  </div>
+                  <div className="text-base font-bold text-white">
+                    {Math.round(hwSpecs.ram_total_gb)} {t.gb}
+                  </div>
+                  <div className="text-xs text-slate-400 font-mono">
+                    Speed: {hwSpecs.ram_speed_mhz}
+                  </div>
+                </div>
+
+                <div className="bg-[#0d1322] border border-slate-800/80 rounded-2xl p-5 space-y-2">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-2">
+                    <Layers className="w-4 h-4" /> {t.hwBoard}
+                  </div>
+                  <div className="text-base font-bold text-white">{hwSpecs.motherboard}</div>
+                  <div className="text-xs text-slate-400 font-mono">
+                    BIOS: {hwSpecs.bios_version} • Host: {hwSpecs.host_name}
+                  </div>
+                </div>
+
+                <div className="col-span-2 bg-[#0d1322] border border-slate-800/80 rounded-2xl p-5 space-y-3">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                    <HardDrive className="w-4 h-4" /> {t.hwStorage}
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    {stats?.disks.map((d) => (
+                      <div key={d.mount_point} className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                        <div className="font-bold text-sm text-white">
+                          {d.mount_point} {formatDriveName(d.name, lang)}
+                        </div>
+                        <div className="text-xs text-slate-400 font-mono mt-1">
+                          {d.total_gb.toFixed(1)} {t.gb} • {d.file_system}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
         {activeTab === "cleaner" && (
           <div className="flex-1 flex flex-col p-6 overflow-hidden gap-5">
             <div className="bg-[#0d1322] border border-slate-800/80 rounded-2xl p-5 flex items-center justify-between gap-4">
