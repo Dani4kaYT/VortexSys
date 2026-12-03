@@ -804,6 +804,22 @@ export default function App() {
   const [isModalLoading, setIsModalLoading] = useState(false);
   const [netDiag, setNetDiag] = useState<NetworkDiagnostics | null>(null);
   const [isPinging, setIsPinging] = useState(false);
+  const [speedMbps, setSpeedMbps] = useState<number | null>(null);
+  const [isSpeedTesting, setIsSpeedTesting] = useState(false);
+
+  const runSpeedtest = async () => {
+    playSound("scan");
+    setIsSpeedTesting(true);
+    try {
+      const mbps = await invoke<number>("run_speedtest");
+      setSpeedMbps(mbps);
+      playSound("done");
+    } catch (e) {
+      alert(String(e));
+    } finally {
+      setIsSpeedTesting(false);
+    }
+  };
 
   const runPingTest = useCallback(async () => {
     playSound("scan");
@@ -2077,23 +2093,31 @@ export default function App() {
                         Local IP: <strong className="text-slate-200">{netDiag.local_ip}</strong> <Copy className="w-3 h-3" />
                       </button>
                       <button onClick={() => navigator.clipboard.writeText(netDiag.public_ip)} className="hover:text-white flex items-center gap-1 cursor-pointer">
-                        Public IP: {netDiag.country_code && (
-                          <CountryFlag code={netDiag.country_code} />
-                        )}
+                        {netDiag.country_code && <CountryFlag code={netDiag.country_code} />}
                         <strong className={theme.accentText}>{netDiag.public_ip}</strong>
-                        {netDiag.country_name && (
-                          <span className="text-[11px] text-slate-400">({netDiag.country_name})</span>
-                        )}
+                        {netDiag.country_name && <span className="text-[11px] text-slate-400">({netDiag.country_name})</span>}
                         <Copy className="w-3 h-3" />
                       </button>
                     </div>
                   )}
                 </div>
-                <button onClick={runPingTest} disabled={isPinging} className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${theme.primaryBtn}`}>
-                  <RefreshCw className={`w-3.5 h-3.5 ${isPinging ? "animate-spin" : ""}`} />
-                  {lang === "ru" ? "Замерить пинг" : lang === "es" ? "Medir ping" : "Test Ping"}
-                </button>
+                <div className="flex items-center gap-2">
+                  {speedMbps !== null && (
+                    <div className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs font-bold">
+                      ↓ {speedMbps.toFixed(1)} {lang === "ru" ? "Мбит/с" : "Mbps"}
+                    </div>
+                  )}
+                  <button onClick={runSpeedtest} disabled={isSpeedTesting} className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition">
+                    <Zap className={`w-3.5 h-3.5 ${theme.accentText} ${isSpeedTesting ? "animate-pulse" : ""}`} />
+                    {isSpeedTesting ? (lang === "ru" ? "Замер..." : lang === "es" ? "Midiendo..." : "Testing...") : (lang === "ru" ? "Тест скорости" : "Speedtest")}
+                  </button>
+                  <button onClick={runPingTest} disabled={isPinging} className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${theme.primaryBtn}`}>
+                    <RefreshCw className={`w-3.5 h-3.5 ${isPinging ? "animate-spin" : ""}`} />
+                    {lang === "ru" ? "Замерить пинг" : lang === "es" ? "Medir ping" : "Test Ping"}
+                  </button>
+                </div>
               </div>
+
               {netDiag && (
                 <div className="grid grid-cols-4 gap-3">
                   {netDiag.targets.map((trg) => (
