@@ -14,8 +14,8 @@
   <p>
     <a href="#-english">🇬🇧 English</a> •
     <a href="#-русский">🇷🇺 Русский</a> •
-    <a href="https://github.io">🌐 Official Website</a> •
-    <a href="https://github.com">📦 Download Latest Release</a>
+    <a href="https://dani4kayt.github.io/VortexSys/">🌐 Official Website</a> •
+    <a href="https://github.com/Dani4kaYT/VortexSys/releases/tag/2.2.1">📦 Download Latest Release</a>
   </p>
 </div>
 
@@ -50,9 +50,9 @@
 
 | Package | Description | Download |
 | :--- | :--- | :--- |
-| **Portable (`.exe`)** | Standalone executable — no installation required | [Download from Releases](https://github.com) |
-| **Installer (NSIS)** | Standard Windows installer with Desktop & Start Menu shortcuts | [Download from Releases](https://github.com) |
-| **Windows Package (MSI)** | Official `.msi` installer package for Windows Installer | [Download from Releases](https://github.com) |
+| **Portable (`.exe`)** | Standalone executable — no installation required | [Download from Releases](https://github.com/Dani4kaYT/VortexSys/releases/tag/2.2.1) |
+| **Installer (NSIS)** | Standard Windows installer with Desktop & Start Menu shortcuts | [Download from Releases](https://github.com/Dani4kaYT/VortexSys/releases/tag/2.2.1) |
+| **Windows Package (MSI)** | Official `.msi` installer package for Windows Installer | [Download from Releases](https://github.com/Dani4kaYT/VortexSys/releases/tag/2.2.1) |
 
 > [!IMPORTANT]
 > Run **VortexSys** as **Administrator** to enable direct raw NTFS (`$MFT`) volume parsing and full system cache cleanup.
@@ -79,9 +79,9 @@
 
 | Вариант | Описание | Ссылка |
 | :--- | :--- | :--- |
-| **Portable (`.exe`)** | Портативная версия — запускается сразу без установки | [Скачать в Releases](https://github.com) |
-| **Установщик (NSIS)** | Стандартный установщик с ярлыком на Рабочий стол и в «Пуск» | [Скачать в Releases](https://github.com) |
-| **Пакет Windows (MSI)** | Официальный установочный пакет `.msi` | [Скачать в Releases](https://github.com) |
+| **Portable (`.exe`)** | Портативная версия — запускается сразу без установки | [Скачать в Releases](https://github.com/Dani4kaYT/VortexSys/releases/tag/2.2.1) |
+| **Установщик (NSIS)** | Стандартный установщик с ярлыком на Рабочий стол и в «Пуск» | [Скачать в Releases](https://github.com/Dani4kaYT/VortexSys/releases/tag/2.2.1) |
+| **Пакет Windows (MSI)** | Официальный установочный пакет `.msi` | [Скачать в Releases](https://github.com/Dani4kaYT/VortexSys/releases/tag/2.2.1m) |
 
 > [!IMPORTANT]
 > Запускайте **VortexSys** от имени **администратора**, чтобы работали сверхбыстрое прямое чтение таблицы NTFS (`$MFT`) и полная очистка системного кэша.
