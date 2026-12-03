@@ -58,7 +58,7 @@
 > Run **VortexSys** as **Administrator** to enable direct raw NTFS (`$MFT`) volume parsing and full system cache cleanup.
 
 > [!NOTE]
-> **Windows SmartScreen Notice:** Because **VortexSys** is a free, independent open-source project without a paid commercial EV certificate, Windows SmartScreen may show a warning on first launch (*More info → Run anyway*). You can inspect the complete Rust & React source code right in this repository or build it yourself via `npm run tauri build`.
+> **Windows SmartScreen Notice:** Because **VortexSys** is a free, independent open-source project without a paid commercial EV certificate, Windows SmartScreen may show a warning on first launch (*More info → Run anyway*). You can inspect the complete Rust & React source code right in this repository or build it yourself.
 
 ---
 
