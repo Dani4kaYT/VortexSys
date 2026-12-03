@@ -8,7 +8,7 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::Instant;
 use sysinfo::{Disks, Networks, Pid, ProcessRefreshKind, RefreshKind, System};
-use tauri::State;
+use tauri::{menu::{Menu, MenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}, Manager, State, WindowEvent};
 
 struct CachedScan {
     drive_letter: String,
@@ -1193,6 +1193,46 @@ try {
     .await
     .unwrap()
 }
+#[tauri::command]
+async fn run_speedtest() -> Result<f64, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let ps = r#"
+$ProgressPreference = 'SilentlyContinue'
+$urls = @(
+  'https://cloudflare.com',
+  'https://ovh.net'
+)
+$mbps = 0
+foreach ($u in $urls) {
+  try {
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $bytes = (New-Object System.Net.WebClient).DownloadData($u)
+    $sw.Stop()
+    if ($bytes.Length -gt 100000 -and $sw.Elapsed.TotalSeconds -gt 0.05) {
+      $mbps = [math]::Round((($bytes.Length * 8) / 1000000.0) / $sw.Elapsed.TotalSeconds, 1)
+      break
+    }
+  } catch {}
+}
+$mbps
+"#;
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-Command", ps])
+            .output()
+            .map_err(|e| format!("Ошибка запуска теста: {}", e))?;
+
+        let raw = String::from_utf8_lossy(&out.stdout).trim().replace(',', ".");
+        let val = raw.parse::<f64>().unwrap_or(0.0);
+        if val > 0.0 {
+            Ok(val)
+        } else {
+            Err("Не удалось подключиться к серверу Speedtest".to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let sys = System::new_with_specifics(
@@ -1203,6 +1243,53 @@ pub fn run() {
     let networks = Networks::new_with_refreshed_list();
 
     tauri::Builder::default()
+        .setup(|app| {
+            let show_i = MenuItem::with_id(app, "show", "Открыть VortexSys", true, None::<&str>)?;
+            let quit_i = MenuItem::with_id(app, "quit", "Выход / Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
+
+            let mut builder = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("VortexSys — System & Disk Engine")
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                builder = builder.icon(icon.clone());
+            }
+            let _ = builder.build(app)?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let _ = window.hide();
+                api.prevent_close();
+            }
+        })
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             sys: Mutex::new(sys),
@@ -1222,7 +1309,8 @@ pub fn run() {
             clean_junk_category,
             run_quick_tool,
             get_hardware_specs,
-            check_network_ping
+            check_network_ping,
+            run_speedtest
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
